@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sounds · admin</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='white' stroke-width='3'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="page-admin">
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"></span>
+    <span class="brand-name">sounds</span>
+    <span class="tag">admin</span>
+  </div>
+  <div class="topbar-right">
+    <span class="pill" id="link-pill" data-tone="idle">starting</span>
+    <a class="mini-link" href="index.html" target="_blank" rel="noopener">join page</a>
+  </div>
+</header>
+
+<main class="admin-grid">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>people <span class="count" id="people-count">0</span></h2>
+      <label class="check"><input type="checkbox" id="select-all"> all</label>
+    </div>
+    <ul class="list" id="people"></ul>
+    <p class="empty" id="people-empty">
+      Nobody here yet. Give people this link:<br>
+      <b id="join-url">…</b>
+    </p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>sounds</h2>
+      <label class="check"><input type="checkbox" id="monitor" checked> hear here</label>
+    </div>
+
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="file" accept="audio/*" multiple hidden>
+      <span class="drop-text">choose audio files</span>
+      <small>or drop them on this box · they stay in this tab</small>
+    </label>
+
+    <ul class="list" id="sound-list"></ul>
+    <p class="empty" id="sounds-empty">No sounds yet.</p>
+
+    <div class="player" id="player" hidden>
+      <div class="player-inner">
+        <div class="eq on" id="player-bars" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="player-text">
+          <strong id="player-name">—</strong>
+          <span id="player-meta">—</span>
+        </div>
+        <button class="btn small ghost" id="stop" type="button">stop</button>
+      </div>
+    </div>
+
+    <p class="status" id="status"></p>
+  </section>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
