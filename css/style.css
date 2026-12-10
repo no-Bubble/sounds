@@ -302,6 +302,11 @@ input[type="checkbox"]:checked::after {
   50% { height: 100%; }
 }
 
+.unmute {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
 .stage-bottom {
   display: flex;
   align-items: center;
@@ -457,6 +462,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--dim);
 }
 .person.receiving .pstate { color: var(--text); }
+.person.failed .pstate { color: var(--text); text-decoration: line-through; }
 
 .empty {
   color: var(--dim);

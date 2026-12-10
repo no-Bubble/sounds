@@ -46,8 +46,13 @@ Set `joinUrl` in `js/config.js` to that address.
 
 - `js/admin.js` decodes the file with Web Audio, sends it to a `MediaStream`.
 - For each selected person the admin makes one peer connection and adds that stream.
-- The person's page receives the stream and plays it. Volume is a local slider.
+- The person's page plays the stream in an `<audio>` element. Volume is a local slider.
+- The equalizer bars move only when the sound really plays. If the browser blocks it,
+  the page shows a **Tap to start the sound** button.
 - Stop, or the end of the file, closes the connections.
+
+In the People list you see the real state of each link: `connecting`, `connected`, or
+`no link`. `no link` means the two browsers could not find a route.
 
 ## Limits
 
@@ -57,4 +62,6 @@ Set `joinUrl` in `js/config.js` to that address.
   `iceServers` in `js/config.js`.
 - Keep `adminPeerId` unusual. It is a name on the public signalling server, so a common name
   can be taken by another app.
+- Open the dashboard in one tab only. A second tab cannot take the same name. A closed tab can
+  hold the name for a few seconds; the page retries by itself.
 - Anyone with the join link can join. There is no password.

@@ -17,17 +17,17 @@
   var nowText = $('now-text');
   var volume = $('volume');
   var leaveBtn = $('leave');
+  var audioEl = $('audio');
+  var unmuteBtn = $('unmute');
 
   var peer = null;
   var conn = null;
   var call = null;
-  var ctx = null;
-  var gain = null;
-  var srcNode = null;
   var joined = false;
   var retryTimer = null;
   var watchdog = null;
   var volumeValue = 0.8;
+  var currentLabel = '';
 
   try {
     var storedName = localStorage.getItem('sounds:name');
@@ -36,42 +36,55 @@
     if (storedVol !== null) volumeValue = Math.min(1, Math.max(0, Number(storedVol) || 0));
   } catch (e) { /* storage can be blocked */ }
   volume.value = String(volumeValue);
+  audioEl.volume = volumeValue;
 
   function setStatus(text, tone) {
     statusPill.textContent = text;
     statusPill.dataset.tone = tone || 'idle';
   }
 
-  function setPlaying(name) {
-    if (name) {
-      bars.classList.add('on');
-      nowText.textContent = 'Playing: ' + name;
-    } else {
-      bars.classList.remove('on');
-      nowText.textContent = 'No sound right now.';
+  function showUnmute(on) {
+    unmuteBtn.hidden = !on;
+  }
+
+  function stopAudio() {
+    audioEl.pause();
+    audioEl.srcObject = null;
+    bars.classList.remove('on');
+    showUnmute(false);
+    currentLabel = '';
+    nowText.textContent = 'No sound right now.';
+  }
+
+  function playAudio(stream) {
+    audioEl.srcObject = stream;
+    audioEl.volume = volumeValue;
+    var attempt = audioEl.play();
+    if (attempt && attempt.catch) {
+      attempt.catch(function () {
+        // The browser blocked the sound. One tap fixes it.
+        showUnmute(true);
+        nowText.textContent = 'Tap the button to hear it.';
+      });
     }
   }
 
-  // One AudioContext, created on the Join click so the browser lets us play sound.
-  function ensureCtx() {
-    if (!ctx) {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return null;
-      ctx = new Ctx();
-      gain = ctx.createGain();
-      gain.gain.value = volumeValue;
-      gain.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') ctx.resume().catch(function () {});
-    return ctx;
-  }
+  audioEl.addEventListener('playing', function () {
+    bars.classList.add('on');
+    showUnmute(false);
+    if (currentLabel) nowText.textContent = 'Playing: ' + currentLabel;
+  });
+  audioEl.addEventListener('pause', function () {
+    bars.classList.remove('on');
+  });
 
-  function clearAudio() {
-    if (srcNode) {
-      try { srcNode.disconnect(); } catch (e) {}
-      srcNode = null;
+  unmuteBtn.addEventListener('click', function () {
+    if (!audioEl.srcObject) return;
+    var attempt = audioEl.play();
+    if (attempt && attempt.catch) {
+      attempt.catch(function () { showUnmute(true); });
     }
-  }
+  });
 
   function onCall(incoming) {
     if (!joined) return;
@@ -79,32 +92,21 @@
       try { call.close(); } catch (e) {}
       call = null;
     }
-    clearAudio();
-    var audio = ensureCtx();
-    if (!audio) {
-      setPlaying(null);
-      nowText.textContent = 'This browser cannot play audio.';
-      return;
-    }
+    stopAudio();
 
     call = incoming;
-    var label = (incoming.metadata && incoming.metadata.name) || 'a sound';
-    setPlaying(label);
+    currentLabel = (incoming.metadata && incoming.metadata.name) || 'a sound';
+    nowText.textContent = 'Getting ' + currentLabel + '…';
     setStatus('connected', 'live');
 
     incoming.on('stream', function (stream) {
-      clearAudio();
-      srcNode = audio.createMediaStreamSource(stream);
-      srcNode.connect(gain);
-      audio.resume().catch(function () {});
-      setPlaying(label);
+      playAudio(stream);
     });
 
     incoming.on('close', function () {
       if (call === incoming) {
         call = null;
-        clearAudio();
-        setPlaying(null);
+        stopAudio();
         setStatus('waiting', 'idle');
       }
     });
@@ -112,8 +114,7 @@
     incoming.on('error', function () {
       if (call === incoming) {
         call = null;
-        clearAudio();
-        setPlaying(null);
+        stopAudio();
         setStatus('waiting', 'idle');
       }
     });
@@ -222,7 +223,10 @@
     nameInput.value = name;
     try { localStorage.setItem('sounds:name', name); } catch (e) {}
 
-    ensureCtx();
+    // A silent play on the click makes later sounds allowed by the browser.
+    audioEl.srcObject = null;
+    audioEl.play().catch(function () {});
+
     joined = true;
     whoName.textContent = name;
     joinPanel.hidden = true;
@@ -241,7 +245,7 @@
 
   volume.addEventListener('input', function () {
     volumeValue = Math.min(1, Math.max(0, Number(volume.value)));
-    if (gain) gain.gain.value = volumeValue;
+    audioEl.volume = volumeValue;
     try { localStorage.setItem('sounds:volume', String(volumeValue)); } catch (e) {}
   });
 
@@ -249,20 +253,18 @@
     joined = false;
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (watchdog) { clearInterval(watchdog); watchdog = null; }
-    clearAudio();
+    stopAudio();
     if (call) { try { call.close(); } catch (e) {} call = null; }
     if (conn) { try { conn.close(); } catch (e) {} conn = null; }
     if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
-    setPlaying(null);
     stage.hidden = true;
     joinPanel.hidden = false;
     setStatus('starting', 'idle');
   });
 
-  // If the tab was in the background, the audio context can pause. Resume on any tap.
-  document.addEventListener('click', function () {
-    if (joined && ctx && ctx.state === 'suspended') ctx.resume().catch(function () {});
+  window.addEventListener('beforeunload', function () {
+    if (peer) { try { peer.destroy(); } catch (e) {} }
   });
 
-  setPlaying(null);
+  stopAudio();
 })();

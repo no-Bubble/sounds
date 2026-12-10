@@ -38,6 +38,7 @@
   var ticker = null;
   var statusTimer = null;
   var soundSeq = 1;
+  var retryPeerTimer = null;
 
   function setLink(text, tone) {
     linkPill.textContent = text;
@@ -93,7 +94,8 @@
     peopleList.textContent = '';
     arr.forEach(function (p) {
       var li = document.createElement('li');
-      li.className = 'person' + (p.call ? ' receiving' : '') + (p.selected ? ' selected' : '');
+      li.className = 'person' + (p.call && p.state === 'connected' ? ' receiving' : '') +
+        (p.selected ? ' selected' : '') + (p.state === 'failed' ? ' failed' : '');
 
       var checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -114,7 +116,7 @@
 
       var state = document.createElement('span');
       state.className = 'pstate';
-      state.textContent = p.call ? 'receiving' : 'online';
+      state.textContent = p.call ? (p.state || 'connecting') : (p.state === 'failed' ? 'no link' : 'online');
 
       var wrap = document.createElement('label');
       wrap.className = 'check';
@@ -292,11 +294,47 @@
         try { p.call.close(); } catch (e) {}
         p.call = null;
       }
+      p.state = null;
     });
     current = null;
     if (ticker) { clearInterval(ticker); ticker = null; }
     player.hidden = true;
     renderPeople();
+  }
+
+  // Watch the real connection state, so a blocked link is visible in the list.
+  function watchCall(person, mediaCall) {
+    var pc = mediaCall.peerConnection;
+    var timer = null;
+
+    var onChange = function () {
+      var state = pc ? pc.connectionState : 'connecting';
+      person.state = state === 'connected' ? 'connected' : (state === 'failed' ? 'failed' : 'connecting');
+      if (person.state === 'connected' && timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      renderPeople();
+      if (person.state === 'failed') {
+        notify('No link to ' + person.name + '. Try again, or use another network.', true);
+      }
+    };
+
+    if (pc) {
+      pc.addEventListener('connectionstatechange', onChange);
+      pc.addEventListener('iceconnectionstatechange', onChange);
+    }
+    person.state = 'connecting';
+    renderPeople();
+
+    timer = setTimeout(function () {
+      timer = null;
+      if (person.call === mediaCall && person.state !== 'connected') {
+        person.state = 'failed';
+        renderPeople();
+        notify('No audio reached ' + person.name + ' in 15 seconds.', true);
+      }
+    }, 15000);
   }
 
   function playSound(sound) {
@@ -322,15 +360,18 @@
       try {
         var mediaCall = peer.call(id, stream, { metadata: { name: sound.name } });
         person.call = mediaCall;
+        watchCall(person, mediaCall);
         mediaCall.on('close', function () {
           if (person.call === mediaCall) {
             person.call = null;
+            person.state = null;
             renderPeople();
           }
         });
         mediaCall.on('error', function () {
           if (person.call === mediaCall) {
             person.call = null;
+            person.state = 'failed';
             renderPeople();
           }
         });
@@ -370,6 +411,14 @@
   });
 
   // ---- signalling ---------------------------------------------------------
+
+  function retryPeerLater(ms) {
+    if (retryPeerTimer) clearTimeout(retryPeerTimer);
+    retryPeerTimer = setTimeout(function () {
+      retryPeerTimer = null;
+      startPeer();
+    }, ms);
+  }
 
   function startPeer() {
     if (peer && !peer.destroyed) {
@@ -422,11 +471,10 @@
     peer.on('error', function (err) {
       var type = err && err.type;
       if (type === 'unavailable-id') {
-        setLink('id already in use', 'bad');
-        notify(
-          'Another tab already uses "' + adminPeerId + '". Close the other admin tab, or change adminPeerId in js/config.js.',
-          true
-        );
+        // A closed tab can hold the name for a while. Wait, then try again.
+        setLink('name busy, retrying', 'wait');
+        notify('The admin name is busy. Trying again every 5 seconds. Close other admin tabs.', true);
+        retryPeerLater(5000);
         return;
       }
       if (type === 'network' || type === 'server-error' || type === 'socket-error') {
@@ -441,6 +489,7 @@
     });
 
     peer.on('disconnected', function () {
+      if (retryPeerTimer) return; // the busy retry is in charge
       setLink('reconnecting', 'wait');
       var tries = 0;
       var again = function () {
@@ -450,11 +499,8 @@
           return;
         }
         tries += 1;
-        if (tries > 8) {
-          setLink('reconnecting', 'wait');
-          try { peer.destroy(); } catch (e) {}
-          peer = null;
-          startPeer();
+        if (tries > 6) {
+          retryPeerLater(3000);
           return;
         }
         try { peer.reconnect(); } catch (e) {}
