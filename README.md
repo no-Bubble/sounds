@@ -26,6 +26,9 @@ js/admin.js     dashboard logic
 6. **reload their pages** sends a reload to every page in the list. Each page comes back
    and joins again by itself.
 
+A page also joins again by itself after any normal reload. The name stays in the browser.
+The person leaves the room only when they press **Leave**.
+
 Sort the first two steps in either order. People who join later also show up.
 
 ## Put it on GitHub Pages

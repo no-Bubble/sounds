@@ -533,7 +533,12 @@
       renderPeople();
 
       conn.on('data', function (data) {
-        if (data && data.type === 'hello' && typeof data.name === 'string') {
+        if (!data) return;
+        if (data.type === 'ping') {
+          try { conn.send({ type: 'pong' }); } catch (e) {}
+          return;
+        }
+        if (data.type === 'hello' && typeof data.name === 'string') {
           var clean = data.name.replace(/\s+/g, ' ').trim().slice(0, 24) || 'guest';
           entry.name = clean;
           renderPeople();

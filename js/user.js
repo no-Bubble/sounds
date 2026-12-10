@@ -28,6 +28,7 @@
   var watchdog = null;
   var volumeValue = 0.8;
   var currentLabel = '';
+  var lastHeard = 0;
 
   try {
     var storedName = localStorage.getItem('sounds:name');
@@ -141,19 +142,19 @@
     setStatus('connecting', 'wait');
 
     next.on('open', function () {
+      lastHeard = Date.now();
       setStatus('online', 'live');
       try { next.send({ type: 'hello', name: nameInput.value.trim().slice(0, 24) }); } catch (e) {}
     });
 
     next.on('data', function (data) {
+      lastHeard = Date.now();
       if (!data) return;
       if (data.type === 'ping') {
         try { next.send({ type: 'pong' }); } catch (e) {}
         return;
       }
       if (data.type === 'reload') {
-        // Come back by ourselves after the reload.
-        try { sessionStorage.setItem('sounds:autojoin', '1'); } catch (e) {}
         location.reload();
       }
     });
@@ -228,6 +229,8 @@
   }
 
   function startJoin(name) {
+    // Remember this, so a reload comes back into the room by itself.
+    try { localStorage.setItem('sounds:joined', '1'); } catch (e) {}
     joined = true;
     whoName.textContent = name;
     joinPanel.hidden = true;
@@ -236,10 +239,21 @@
     setStatus('connecting', 'wait');
     startPeer();
     if (watchdog) clearInterval(watchdog);
+    // Stay in touch with the host. A silent link means the host moved or went away.
     watchdog = setInterval(function () {
       if (!joined) return;
-      if (conn && conn.open) return;
       if (retryTimer) return;
+      if (conn && conn.open) {
+        if (Date.now() - lastHeard > 12000) {
+          try { conn.close(); } catch (e) {}
+          conn = null;
+          setStatus('waiting for host', 'wait');
+          connectToHost();
+          return;
+        }
+        try { conn.send({ type: 'ping' }); } catch (e) {}
+        return;
+      }
       connectToHost();
     }, 4000);
   }
@@ -269,6 +283,7 @@
   });
 
   leaveBtn.addEventListener('click', function () {
+    try { localStorage.removeItem('sounds:joined'); } catch (e) {}
     joined = false;
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (watchdog) { clearInterval(watchdog); watchdog = null; }
@@ -293,16 +308,15 @@
 
   stopAudio();
 
-  // A reload from the admin page puts us straight back in.
+  // After any reload, come back by ourselves with the remembered name.
   (function autoJoin() {
-    var flag = null;
-    try {
-      flag = sessionStorage.getItem('sounds:autojoin');
-      sessionStorage.removeItem('sounds:autojoin');
-    } catch (e) { return; }
-    if (!flag) return;
     var name = '';
-    try { name = localStorage.getItem('sounds:name') || ''; } catch (e) {}
+    var seen = false;
+    try {
+      seen = localStorage.getItem('sounds:joined') === '1';
+      name = localStorage.getItem('sounds:name') || '';
+    } catch (e) { return; }
+    if (!seen) return;
     name = name.replace(/\s+/g, ' ').trim();
     if (!name) return;
     nameInput.value = name;
