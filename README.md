@@ -23,6 +23,8 @@ js/admin.js     dashboard logic
 3. Send people the join link in `js/config.js` (`joinUrl`).
 4. They type a name and click **Join**. They show up in your People list.
 5. Add sounds with the drop zone, tick the people, then press ▶ on a sound.
+6. **reload their pages** sends a reload to every page in the list. Each page comes back
+   and joins again by itself.
 
 Sort the first two steps in either order. People who join later also show up.
 
@@ -46,6 +48,8 @@ Set `joinUrl` in `js/config.js` to that address.
 
 - `js/admin.js` decodes the file with Web Audio, sends it to a `MediaStream`.
 - For each selected person the admin makes one peer connection and adds that stream.
+- The admin plays the file in a hidden `<audio>` element and takes the stream from it.
+  A media element keeps playing while the tab is not focused.
 - The person's page plays the stream in an `<audio>` element. Volume is a local slider.
 - The equalizer bars move only when the sound really plays. If the browser blocks it,
   the page shows a **Tap to start the sound** button.

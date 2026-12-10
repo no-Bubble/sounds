@@ -73,6 +73,14 @@
     bars.classList.add('on');
     showUnmute(false);
     if (currentLabel) nowText.textContent = 'Playing: ' + currentLabel;
+    if ('mediaSession' in navigator && window.MediaMetadata) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: currentLabel || 'sound',
+          artist: 'sounds'
+        });
+      } catch (e) { /* older browsers */ }
+    }
   });
   audioEl.addEventListener('pause', function () {
     bars.classList.remove('on');
@@ -138,8 +146,15 @@
     });
 
     next.on('data', function (data) {
-      if (data && data.type === 'ping') {
+      if (!data) return;
+      if (data.type === 'ping') {
         try { next.send({ type: 'pong' }); } catch (e) {}
+        return;
+      }
+      if (data.type === 'reload') {
+        // Come back by ourselves after the reload.
+        try { sessionStorage.setItem('sounds:autojoin', '1'); } catch (e) {}
+        location.reload();
       }
     });
 
@@ -212,6 +227,23 @@
     });
   }
 
+  function startJoin(name) {
+    joined = true;
+    whoName.textContent = name;
+    joinPanel.hidden = true;
+    stage.hidden = false;
+    joinMsg.textContent = '';
+    setStatus('connecting', 'wait');
+    startPeer();
+    if (watchdog) clearInterval(watchdog);
+    watchdog = setInterval(function () {
+      if (!joined) return;
+      if (conn && conn.open) return;
+      if (retryTimer) return;
+      connectToHost();
+    }, 4000);
+  }
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     var name = nameInput.value.replace(/\s+/g, ' ').trim();
@@ -227,20 +259,7 @@
     audioEl.srcObject = null;
     audioEl.play().catch(function () {});
 
-    joined = true;
-    whoName.textContent = name;
-    joinPanel.hidden = true;
-    stage.hidden = false;
-    joinMsg.textContent = '';
-    setStatus('connecting', 'wait');
-    startPeer();
-    if (watchdog) clearInterval(watchdog);
-    watchdog = setInterval(function () {
-      if (!joined) return;
-      if (conn && conn.open) return;
-      if (retryTimer) return;
-      connectToHost();
-    }, 4000);
+    startJoin(name);
   });
 
   volume.addEventListener('input', function () {
@@ -262,9 +281,31 @@
     setStatus('starting', 'idle');
   });
 
+  // Keep the sound going while this tab is in the background.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    if (audioEl.srcObject && audioEl.paused) audioEl.play().catch(function () {});
+  });
+
   window.addEventListener('beforeunload', function () {
     if (peer) { try { peer.destroy(); } catch (e) {} }
   });
 
   stopAudio();
+
+  // A reload from the admin page puts us straight back in.
+  (function autoJoin() {
+    var flag = null;
+    try {
+      flag = sessionStorage.getItem('sounds:autojoin');
+      sessionStorage.removeItem('sounds:autojoin');
+    } catch (e) { return; }
+    if (!flag) return;
+    var name = '';
+    try { name = localStorage.getItem('sounds:name') || ''; } catch (e) {}
+    name = name.replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    nameInput.value = name;
+    startJoin(name);
+  })();
 })();

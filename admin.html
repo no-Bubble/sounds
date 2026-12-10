@@ -25,7 +25,10 @@
   <section class="panel">
     <div class="panel-head">
       <h2>people <span class="count" id="people-count">0</span></h2>
-      <label class="check"><input type="checkbox" id="select-all"> all</label>
+      <div class="head-actions">
+        <button class="btn small ghost" id="reload-all" type="button">reload their pages</button>
+        <label class="check"><input type="checkbox" id="select-all"> all</label>
+      </div>
     </div>
     <ul class="list" id="people"></ul>
     <p class="empty" id="people-empty">
@@ -62,6 +65,7 @@
       </div>
     </div>
 
+    <audio id="admin-audio" preload="auto"></audio>
     <p class="status" id="status"></p>
   </section>
 </main>

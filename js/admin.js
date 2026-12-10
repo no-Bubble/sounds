@@ -21,6 +21,8 @@
   var playerName = $('player-name');
   var playerMeta = $('player-meta');
   var stopBtn = $('stop');
+  var mediaEl = $('admin-audio');
+  var reloadAllBtn = $('reload-all');
 
   var joinUrlEl = $('join-url');
   joinUrlEl.textContent = cfg.joinUrl || 'index.html';
@@ -39,6 +41,7 @@
   var statusTimer = null;
   var soundSeq = 1;
   var retryPeerTimer = null;
+  var playToken = 0;
 
   function setLink(text, tone) {
     linkPill.textContent = text;
@@ -169,7 +172,7 @@
 
       var meta = document.createElement('span');
       meta.className = 'smeta';
-      meta.textContent = formatTime(sound.buffer.duration) + ' · ' + formatSize(sound.size);
+      meta.textContent = formatTime(sound.duration) + ' · ' + formatSize(sound.size);
 
       main.appendChild(name);
       main.appendChild(meta);
@@ -188,6 +191,7 @@
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', function () {
         sounds = sounds.filter(function (s) { return s !== sound; });
+        if (sound.url) URL.revokeObjectURL(sound.url);
         renderSounds();
         notify('Removed ' + sound.name + '.');
       });
@@ -216,7 +220,11 @@
               id: 's' + soundSeq++,
               name: file.name.replace(/\.[^.]+$/, ''),
               size: file.size,
-              buffer: buffer
+              mime: file.type || 'audio/mpeg',
+              bytes: data.slice(0),
+              duration: buffer.duration,
+              buffer: buffer,
+              url: null
             });
             renderSounds();
             notify('Added ' + file.name + '.');
@@ -275,8 +283,8 @@
 
   function updatePlayerMeta() {
     if (!current) return;
-    var elapsed = (Date.now() - current.started) / 1000;
-    var total = current.sound.buffer.duration;
+    var elapsed = mediaEl.src ? mediaEl.currentTime : (Date.now() - current.started) / 1000;
+    var total = current.sound.duration;
     var alive = 0;
     people.forEach(function (p) { if (p.call) alive += 1; });
     playerMeta.textContent =
@@ -285,9 +293,15 @@
   }
 
   function stopAll() {
+    playToken += 1;
     if (source) {
       try { source.onended = null; source.stop(); } catch (e) {}
       source = null;
+    }
+    if (mediaEl && mediaEl.getAttribute('src')) {
+      try { mediaEl.pause(); } catch (e) {}
+      mediaEl.removeAttribute('src');
+      try { mediaEl.load(); } catch (e) {}
     }
     people.forEach(function (p) {
       if (p.call) {
@@ -300,6 +314,59 @@
     if (ticker) { clearInterval(ticker); ticker = null; }
     player.hidden = true;
     renderPeople();
+  }
+
+  // A media element keeps playing when this tab is not focused, and its stream
+  // can go straight into the calls.
+  function startOutput(sound) {
+    if (!sound.url) {
+      sound.url = URL.createObjectURL(new Blob([sound.bytes], { type: sound.mime || 'audio/mpeg' }));
+    }
+    var grab = mediaEl.captureStream || mediaEl.mozCaptureStream;
+    if (typeof grab === 'function') {
+      mediaEl.src = sound.url;
+      mediaEl.volume = monitor.checked ? 1 : 0;
+      return new Promise(function (resolve) {
+        var settled = false;
+        var settle = function (stream) {
+          if (settled) return;
+          settled = true;
+          resolve(stream);
+        };
+        // The element has no audio track to give until it really plays.
+        var capture = function () {
+          var stream = grab.call(mediaEl);
+          if (stream && stream.getAudioTracks().length) {
+            settle(stream);
+            return;
+          }
+          setTimeout(function () {
+            var again = grab.call(mediaEl);
+            settle(again && again.getAudioTracks().length ? again : null);
+          }, 400);
+        };
+        mediaEl.addEventListener('playing', capture, { once: true });
+        var attempt = mediaEl.play();
+        if (attempt && attempt.catch) {
+          attempt.catch(function () { settle(null); });
+        }
+        setTimeout(function () { settle(null); }, 5000);
+      });
+    }
+
+    // Fallback for browsers that cannot take a stream from a media element.
+    ensureAudio();
+    source = ctx.createBufferSource();
+    source.buffer = sound.buffer;
+    source.connect(dest);
+    source.connect(monitorGain);
+    source.onended = function () {
+      var name = current ? current.sound.name : '';
+      stopAll();
+      notify('Finished ' + name + '.');
+    };
+    source.start();
+    return Promise.resolve(dest.stream);
   }
 
   // Watch the real connection state, so a blocked link is visible in the list.
@@ -338,23 +405,29 @@
   }
 
   function playSound(sound) {
-    var targets = selectedIds();
-    if (!targets.length) {
+    if (!selectedIds().length) {
       notify('Select at least one person first.', true);
       return;
     }
-    ensureAudio();
     stopAll();
+    var token = playToken;
 
-    source = ctx.createBufferSource();
-    source.buffer = sound.buffer;
-    source.connect(dest);
-    source.connect(monitorGain);
+    startOutput(sound).then(function (stream) {
+      if (token !== playToken) return; // stopped or replaced meanwhile
+      if (!stream || !stream.getAudioTracks().length) {
+        notify('The browser blocked the sound here. Press play again.', true);
+        stopAll();
+        return;
+      }
 
-    var stream = dest.stream;
-    current = { sound: sound, targets: targets, started: Date.now() };
+      var targets = selectedIds();
+      if (!targets.length) {
+        stopAll();
+        return;
+      }
+      current = { sound: sound, targets: targets, started: Date.now() };
 
-    targets.forEach(function (id) {
+      targets.forEach(function (id) {
       var person = people.get(id);
       if (!person) return;
       try {
@@ -378,32 +451,47 @@
       } catch (e) {
         notify('Could not reach ' + person.name + '.', true);
       }
+      });
+
+      player.hidden = false;
+      playerName.textContent = sound.name;
+      updatePlayerMeta();
+      ticker = setInterval(updatePlayerMeta, 300);
+      renderPeople();
     });
-
-    source.onended = function () {
-      current = null;
-      stopAll();
-      notify('Finished ' + sound.name + '.');
-    };
-
-    try {
-      source.start();
-    } catch (e) {
-      notify('This browser cannot play that file.', true);
-      stopAll();
-      return;
-    }
-
-    player.hidden = false;
-    playerName.textContent = sound.name;
-    updatePlayerMeta();
-    ticker = setInterval(updatePlayerMeta, 300);
-    renderPeople();
   }
 
   stopBtn.addEventListener('click', function () {
     stopAll();
     notify('Stopped.');
+  });
+
+  mediaEl.addEventListener('ended', function () {
+    var name = current ? current.sound.name : '';
+    stopAll();
+    notify('Finished ' + name + '.');
+  });
+
+  reloadAllBtn.addEventListener('click', function () {
+    var count = 0;
+    people.forEach(function (p) {
+      try {
+        p.conn.send({ type: 'reload' });
+        count += 1;
+      } catch (e) { /* the page is gone */ }
+    });
+    if (count === 0) notify('Nobody is connected yet.', true);
+    else notify('Asked ' + count + ' page' + (count === 1 ? '' : 's') + ' to reload.');
+  });
+
+  // Keep the sound going while this tab is in the background.
+  document.addEventListener('visibilitychange', function () {
+    if (!current) return;
+    if (mediaEl.getAttribute('src')) {
+      if (mediaEl.paused) mediaEl.play().catch(function () {});
+    } else if (ctx && ctx.state !== 'running') {
+      ctx.resume().catch(function () {});
+    }
   });
 
   monitor.addEventListener('change', function () {

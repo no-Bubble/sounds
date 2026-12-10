@@ -411,6 +411,12 @@ input[type="range"]::-moz-range-thumb {
   margin-bottom: 4px;
   border-bottom: 1px solid var(--line);
 }
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .count {
   font-family: var(--mono);
   font-size: 10px;
