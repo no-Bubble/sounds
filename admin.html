@@ -3,57 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>sounds · admin</title>
+<title>annoy shadow · host</title>
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='white' stroke-width='3'/></svg>">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="page-admin">
-<header class="topbar">
-  <div class="brand">
-    <span class="logo"></span>
-    <span class="brand-name">sounds</span>
-    <span class="tag">admin</span>
-  </div>
-  <div class="topbar-right">
+<div class="app">
+
+  <header class="bar">
+    <span class="brand"><span class="logo"></span>annoy shadow</span>
+    <span class="tag">host</span>
+    <span class="spacer"></span>
     <span class="pill" id="link-pill" data-tone="idle">starting</span>
     <a class="mini-link" href="index.html" target="_blank" rel="noopener">join page</a>
-  </div>
-</header>
+  </header>
 
-<main class="admin-grid">
-  <section class="panel">
-    <div class="panel-head">
-      <h2>people <span class="count" id="people-count">0</span></h2>
-      <div class="head-actions">
-        <button class="btn small ghost" id="reload-all" type="button">reload their pages</button>
+  <main class="workspace">
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>people <span class="count" id="people-count">0</span></h2>
         <label class="check"><input type="checkbox" id="select-all"> all</label>
       </div>
-    </div>
-    <ul class="list" id="people"></ul>
-    <p class="empty" id="people-empty">
-      Nobody here yet. Give people this link:<br>
-      <b id="join-url">…</b>
-    </p>
-  </section>
 
-  <section class="panel">
-    <div class="panel-head">
-      <h2>sounds</h2>
-      <label class="check"><input type="checkbox" id="monitor" checked> hear here</label>
-    </div>
+      <ul class="list" id="people"></ul>
 
-    <label class="dropzone" id="dropzone">
-      <input type="file" id="file" accept="audio/*" multiple hidden>
-      <span class="drop-text">choose audio files</span>
-      <small>or drop them on this box · they stay in this tab</small>
-    </label>
+      <p class="empty" id="people-empty">
+        Nobody here yet.<br>Give people this link:
+        <b id="join-url">…</b>
+      </p>
+    </section>
 
-    <ul class="list" id="sound-list"></ul>
-    <p class="empty" id="sounds-empty">No sounds yet.</p>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>sounds</h2>
+        <label class="check"><input type="checkbox" id="monitor" checked> hear here</label>
+      </div>
 
-    <div class="player" id="player" hidden>
-      <div class="player-inner">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="file" accept="audio/*" multiple hidden>
+        <span class="drop-text">choose audio files</span>
+        <small>or drop them here · they stay in this tab</small>
+      </label>
+
+      <ul class="list" id="sound-list"></ul>
+      <p class="empty" id="sounds-empty">No sounds yet.</p>
+
+      <div class="player" id="player" hidden>
         <div class="eq on" id="player-bars" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
@@ -61,14 +59,22 @@
           <strong id="player-name">—</strong>
           <span id="player-meta">—</span>
         </div>
-        <button class="btn small ghost" id="stop" type="button">stop</button>
+        <button class="mini" id="stop" type="button" title="stop">■</button>
       </div>
-    </div>
 
-    <audio id="admin-audio" preload="auto"></audio>
-    <p class="status" id="status"></p>
-  </section>
-</main>
+      <audio id="admin-audio" preload="auto"></audio>
+    </section>
+
+  </main>
+
+  <footer class="bar bottom">
+    <button class="btn small ghost" id="reload-all" type="button">reload their pages</button>
+    <span class="status" id="status"></span>
+    <span class="spacer"></span>
+    <span class="note">sounds stay in this tab</span>
+  </footer>
+
+</div>
 
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="js/config.js"></script>

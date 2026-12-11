@@ -1,9 +1,11 @@
-# sounds
+# annoy shadow
 
 A small website. People pick a name. You, the admin, pick people in the dashboard and send
 an audio file to them. The audio goes straight between the two browsers with WebRTC.
 
 No server, no build step, no accounts. Only HTML, CSS and JavaScript.
+
+Both pages fill one screen. Long lists scroll inside their own box.
 
 ## Files
 

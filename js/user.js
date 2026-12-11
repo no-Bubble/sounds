@@ -78,7 +78,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: currentLabel || 'sound',
-          artist: 'sounds'
+          artist: 'annoy shadow'
         });
       } catch (e) { /* older browsers */ }
     }
